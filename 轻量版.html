@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft 服务器状态查询 (自动5秒刷新)</title>
+    <style>
+        /* 样式完全保留，同上版本 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+        }
+
+        body {
+            background: #0a0a14; /* 底色备用 */
+            background-image: url('bg.jpg'); /* 默认横屏背景 */
+            background-size: cover; /* 改为cover铺满整个区域，避免留白 */
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: #ffffff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* 竖屏时切换为 1.PNG */
+        @media (orientation: portrait) {
+            body {
+                background-image: url('1.PNG');
+            }
+        }
+
+        body::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(168, 85, 247, 0.15) 0%, transparent 20%),
+                radial-gradient(circle at 80% 60%, rgba(168, 85, 247, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 40% 80%, rgba(168, 85, 247, 0.08) 0%, transparent 15%),
+                radial-gradient(circle at 70% 20%, rgba(168, 85, 247, 0.05) 0%, transparent 10%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 800px;
+            width: 100%;
+            text-align: center;
+            background-color: rgba(15, 15, 30, 0.6);
+            padding: 20px;
+            border-radius: 16px;
+            backdrop-filter: blur(10px);
+            position: relative;
+            z-index: 1;
+        }
+
+        .title {
+            font-size: 3rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+        .title .minecraft {
+            color: #a855f7;
+        }
+
+        .subtitle {
+            font-size: 1.1rem;
+            color: #cccccc;
+            margin-bottom: 40px;
+        }
+
+        .input-area {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 40px;
+        }
+
+        #server-ip {
+            width: 400px;
+            padding: 16px 20px;
+            background-color: rgba(45, 47, 63, 0.8);
+            border: none;
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 1rem;
+            outline: none;
+            transition: background-color 0.2s ease;
+        }
+        #server-ip:focus {
+            background-color: rgba(60, 63, 85, 0.9);
+        }
+        #server-ip::placeholder {
+            color: #888888;
+        }
+
+        #clear-input-btn {
+            width: 56px;
+            height: 56px;
+            background-color: rgba(74, 76, 92, 0.8);
+            border: none;
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        #clear-input-btn:hover {
+            background-color: #6b21a8;
+            transform: scale(1.05);
+        }
+        #clear-input-btn:active {
+            transform: scale(0.95);
+        }
+        #clear-input-btn::after {
+            content: '清除内容';
+            position: absolute;
+            bottom: -30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #000;
+            color: #fff;
+            font-size: 0.8rem;
+            padding: 4px 8px;
+            border-radius: 4px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        #clear-input-btn:hover::after {
+            opacity: 1;
+        }
+
+        #check-btn {
+            width: 56px;
+            height: 56px;
+            background-color: #a855f7;
+            border: none;
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #check-btn:hover {
+            background-color: #9333ea;
+            transform: scale(1.05);
+        }
+        #check-btn:active {
+            transform: scale(0.95);
+        }
+        #check-btn:disabled {
+            background-color: #6b21a8;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .history-wrap {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        .history-title {
+            font-size: 0.9rem;
+            color: #a855f7;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #clear-history {
+            font-size: 0.8rem;
+            color: #ff6b78;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background-color 0.2s ease;
+        }
+        #clear-history:hover {
+            background-color: rgba(255, 107, 120, 0.1);
+        }
+        .history-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .history-item {
+            padding: 6px 12px;
+            background-color: rgba(45, 47, 63, 0.8);
+            border: 1px solid #3d3f51;
+            border-radius: 6px;
+            color: #e4e4e7;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .history-item:hover {
+            background-color: #a855f7;
+            border-color: #a855f7;
+            color: #ffffff;
+            transform: translateY(-2px);
+        }
+
+        .loading, .error, .result {
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .loading.visible, .error.visible, .result.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .loading {
+            color: #cccccc;
+            font-size: 1rem;
+            margin: 20px 0;
+        }
+        .error {
+            background-color: rgba(220, 53, 69, 0.1);
+            border: 1px solid #dc3545;
+            color: #ff6b78;
+            padding: 12px 18px;
+            border-radius: 8px;
+            max-width: 600px;
+            margin: 0 auto 20px;
+        }
+
+        .result {
+            background-color: rgba(15, 20, 48, 0.8);
+            border-radius: 16px;
+            padding: 18px;
+            max-width: 450px;
+            margin: 0 auto;
+            text-align: left;
+        }
+
+        .result-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .avatar-container {
+            display: block;
+        }
+        .avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            object-fit: cover;
+            background-color: #252c54;
+        }
+        .server-info {
+            flex: 1;
+        }
+        .server-subtitle {
+            font-size: 0.9rem;
+            color: #a1a1aa;
+            margin-bottom: 4px;
+        }
+        .server-address {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .port-label {
+            font-size: 66.67%;
+            margin-right: 2px;
+            color: #a855f7;
+        }
+        .base-info-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .purple-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #a855f7;
+        }
+        .base-info-text {
+            font-size: 1rem;
+            color: #e4e4e7;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .info-item {
+            display: flex;
+            flex-direction: column;
+        }
+        .info-label {
+            font-size: 0.9rem;
+            color: #a1a1aa;
+            margin-bottom: 4px;
+        }
+        .info-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #ffffff;
+            transition: color 0.2s ease;
+        }
+        .status-online { color: #ffffff; }
+        .status-offline { color: #ef4444; }
+        .java-value { color: #ffffff; }
+        .ping-value { color: #4cc9f0; font-size: 1.2rem; }
+
+        .refresh-tip { display: none; }
+
+        @media (max-width: 600px) {
+            .title { font-size: 2rem; }
+            .input-area { flex-direction: column; }
+            #server-ip { width: 100%; }
+            .info-grid { grid-template-columns: 1fr; }
+            #clear-input-btn::after { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">查看 <span class="minecraft">Minecraft</span> 服务器是否在线！</h1>
+        <p class="subtitle">检查你最喜欢的 Minecraft 服务器是否在线！只需一次点击即可获取玩家数量、版本和延迟。</p>
+
+        <div class="input-area">
+            <!-- 初始为空，不自动填充任何IP -->
+            <input type="text" id="server-ip" placeholder="服务器地址或 IP" value="">
+            <button id="clear-input-btn" title="清除内容">✖</button>
+            <button id="check-btn">⛏️</button>
+        </div>
+
+        <div class="history-wrap">
+            <div class="history-title">
+                <span>查询历史</span>
+                <button id="clear-history">清空</button>
+            </div>
+            <div class="history-list" id="history-list"></div>
+        </div>
+
+        <div class="loading" id="loading">正在查询服务器状态，请稍候...</div>
+        <div class="error" id="error-box"></div>
+
+        <div class="result" id="result-box">
+            <div class="result-header">
+                <div class="avatar-container" id="avatar-container">
+                    <img src="" alt="服务器头像" class="avatar" id="avatar">
+                </div>
+                <div class="server-info">
+                    <div class="server-subtitle">Minecraft 服务器</div>
+                    <div class="server-address">
+                        <span class="port-label">端口:</span>
+                        <span id="show-address-text">未知地址</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="base-info-title">
+                <div class="purple-dot"></div>
+                <div class="base-info-text">基本信息</div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">状态</div>
+                    <div class="info-value status-online" id="status">在线</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">玩家数量</div>
+                    <div class="info-value" id="players">2/20</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">版本</div>
+                    <div class="info-value" id="version">1.21.11</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">协议号</div>
+                    <div class="info-value" id="protocol">774</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">平台</div>
+                    <div class="info-value java-value" id="platform">Java</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">国内延迟 (最低/最高)</div>
+                    <div class="info-value ping-value" id="china-ping">-- / --</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">欧洲节点延迟</div>
+                    <div class="info-value ping-value" id="europe-ping">无法获取</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ipInput = document.getElementById('server-ip');
+        const checkBtn = document.getElementById('check-btn');
+        const clearInputBtn = document.getElementById('clear-input-btn');
+        const loading = document.getElementById('loading');
+        const errorBox = document.getElementById('error-box');
+        const resultBox = document.getElementById('result-box');
+        const showAddressTextEl = document.getElementById('show-address-text');
+        const avatarContainer = document.getElementById('avatar-container');
+        const avatarEl = document.getElementById('avatar');
+        const historyListEl = document.getElementById('history-list');
+        const clearHistoryBtn = document.getElementById('clear-history');
+        
+        const statusEl = document.getElementById('status');
+        const playersEl = document.getElementById('players');
+        const versionEl = document.getElementById('version');
+        const protocolEl = document.getElementById('protocol');
+        const platformEl = document.getElementById('platform');
+        const chinaPingEl = document.getElementById('china-ping');
+        const europePingEl = document.getElementById('europe-ping');
+
+        let refreshInterval = null;
+        let isRequesting = false;
+        const HISTORY_KEY = 'mc_server_query_history';
+        const MAX_HISTORY = 5;
+        let isRendering = false;
+
+        // ==================== 版本号提取工具 ====================
+        function extractVersionFromText(text) {
+            if (!text) return null;
+            const match = String(text).match(/\b\d+\.\d+(\.\d+)?\b/);
+            return match ? match[0] : null;
+        }
+
+        // ==================== 精简后的 API 定义（国内4+欧洲2） ====================
+        const apis = [
+            // 国内API (4个)
+            {
+                name: 'mcapi.us',
+                buildUrl: (address, port) => 
+                    `https://mcapi.us/server/status?ip=${encodeURIComponent(address)}&port=${port || 25565}`,
+                parseResponse: (data) => {
+                    let protocol = null;
+                    if (data.version?.protocol != null) protocol = Number(data.version.protocol);
+                    else if (data.server?.protocol != null) protocol = Number(data.server.protocol);
+                    
+                    let versionName = data.version?.name;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        const motdText = Array.isArray(data.motd?.clean) ? data.motd.clean.join(' ') : (data.motd?.clean || '');
+                        const extracted = extractVersionFromText(motdText);
+                        if (extracted) versionName = extracted;
+                    }
+                    
+                    return {
+                        online: data.online || false,
+                        players: { now: data.players?.now || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.favicon || null
+                    };
+                }
+            },
+            {
+                name: 'mcsrvstat.us',
+                buildUrl: (address, port) => 
+                    `https://api.mcsrvstat.us/2/${encodeURIComponent(address)}:${port || 25565}`,
+                parseResponse: (data) => {
+                    let protocol = data.protocol;
+                    if (protocol != null) protocol = Number(protocol); else protocol = null;
+                    
+                    let versionName = data.version;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        const motdText = Array.isArray(data.motd?.clean) ? data.motd.clean.join(' ') : (data.motd?.clean || '');
+                        const extracted = extractVersionFromText(motdText);
+                        if (extracted) versionName = extracted;
+                    }
+                    
+                    return {
+                        online: data.online || false,
+                        players: { now: data.players?.online || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.icon || null
+                    };
+                }
+            },
+            {
+                name: 'mcstatus.io',
+                buildUrl: (address, port) => 
+                    `https://api.mcstatus.io/v2/status/java/${encodeURIComponent(address)}:${port || 25565}`,
+                parseResponse: (data) => {
+                    let protocol = data.version?.protocol;
+                    if (protocol != null) protocol = Number(protocol); else protocol = null;
+                    
+                    let versionName = data.version?.name_raw || data.version?.name;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        const motdText = data.motd?.clean || '';
+                        const extracted = extractVersionFromText(motdText);
+                        if (extracted) versionName = extracted;
+                    }
+                    
+                    return {
+                        online: data.online || false,
+                        players: { now: data.players?.online || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.icon || null
+                    };
+                }
+            },
+            {
+                name: 'mcapi.ca',
+                buildUrl: (address, port) => 
+                    `https://mcapi.ca/query/${encodeURIComponent(address)}:${port || 25565}`,
+                parseResponse: (data) => {
+                    let protocol = null;
+                    if (data.version?.protocol != null) protocol = Number(data.version.protocol);
+                    else if (data.server?.protocol != null) protocol = Number(data.server.protocol);
+                    
+                    let versionName = data.version?.name;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        const motdText = Array.isArray(data.motd?.clean) ? data.motd.clean.join(' ') : (data.motd?.clean || '');
+                        const extracted = extractVersionFromText(motdText);
+                        if (extracted) versionName = extracted;
+                    }
+                    
+                    return {
+                        online: data.online || false,
+                        players: { now: data.players?.now || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.favicon || null
+                    };
+                }
+            },
+            // 欧洲API (2个)
+            {
+                name: 'eu.mcapi.io',
+                buildUrl: (address, port) => 
+                    `https://eu.mcapi.io/server/${encodeURIComponent(address)}/${port || 25565}`,
+                parseResponse: (data) => {
+                    let protocol = data.protocol;
+                    if (protocol != null) protocol = Number(protocol); else protocol = null;
+                    
+                    let versionName = data.version?.name;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        // 没有 MOTD，无法提取
+                    }
+                    
+                    return {
+                        online: data.online || false,
+                        players: { now: data.players?.online || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.favicon || null
+                    };
+                }
+            },
+            {
+                name: 'minetools.eu',
+                buildUrl: (address, port) => 
+                    `https://api.minetools.eu/ping/${encodeURIComponent(address)}/${port || 25565}`,
+                parseResponse: (data) => {
+                    if (data.error) {
+                        return { online: false, players: { now: 0, max: 0 }, version: { name: '未知版本' }, protocol: null, favicon: null };
+                    }
+                    let protocol = data.version?.protocol;
+                    if (protocol != null) protocol = Number(protocol); else protocol = null;
+                    
+                    let versionName = data.version?.name;
+                    if (!versionName || !extractVersionFromText(versionName)) {
+                        // 没有 MOTD
+                    }
+                    
+                    return {
+                        online: true,
+                        players: { now: data.players?.online || 0, max: data.players?.max || 0 },
+                        version: { name: versionName || '未知版本' },
+                        protocol: isNaN(protocol) ? null : protocol,
+                        favicon: data.favicon || null
+                    };
+                }
+            }
+        ];
+
+        // 清理Minecraft颜色代码
+        function cleanMinecraftText(text) {
+            return String(text || '').replace(/§[0-9a-fk-or]/gi, '').replace(/\$[0-9a-fk-or]/gi, '').trim() || '未知';
+        }
+
+        function formatPlayerCount(count) {
+            return !isNaN(Number(count)) ? Number(count) : 0;
+        }
+
+        // 历史记录管理
+        function getHistory() {
+            const historyStr = localStorage.getItem(HISTORY_KEY);
+            return historyStr ? JSON.parse(historyStr) : [];
+        }
+        function addToHistory(address) {
+            if (!address.trim()) return;
+            let history = getHistory();
+            history = history.filter(item => item !== address.trim());
+            history.unshift(address.trim());
+            if (history.length > MAX_HISTORY) history = history.slice(0, MAX_HISTORY);
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            renderHistory();
+        }
+        function renderHistory() {
+            const history = getHistory();
+            historyListEl.innerHTML = '';
+            if (history.length === 0) {
+                historyListEl.innerHTML = '<span style="color:#888; font-size:0.9rem;">暂无查询历史</span>';
+                return;
+            }
+            history.forEach(address => {
+                const item = document.createElement('div');
+                item.className = 'history-item';
+                item.textContent = address;
+                item.addEventListener('click', () => { ipInput.value = address; });
+                historyListEl.appendChild(item);
+            });
+        }
+        function clearHistory() {
+            localStorage.removeItem(HISTORY_KEY);
+            renderHistory();
+        }
+
+        function splitAddressAndPort(fullAddress) {
+            fullAddress = fullAddress.trim().replace(/。/g, '.');
+            const lastColon = fullAddress.lastIndexOf(':');
+            let address = fullAddress, port = '';
+            if (lastColon > 0 && lastColon < fullAddress.length - 1) {
+                address = fullAddress.substring(0, lastColon);
+                port = fullAddress.substring(lastColon + 1);
+            }
+            if (port && (isNaN(port) || port < 1 || port > 65535)) {
+                return { valid: false, error: '端口必须是1-65535之间的数字' };
+            }
+            return { valid: true, address, port, fullAddress };
+        }
+
+        // 合并多个API结果：玩家数量取最大值，其他字段补充，同时计算国内最低/最高延迟和欧洲节点延迟
+        function mergeApiResults(resultsWithPing) {
+            if (resultsWithPing.length === 0) return null;
+
+            // 提取纯数据部分
+            const results = resultsWithPing.map(r => r.data);
+            
+            let base = results.find(r => r.online === true) || results[0];
+            
+            // 打印每个API返回的玩家数（调试用）
+            console.log('API返回的玩家数量:');
+            resultsWithPing.forEach((item, idx) => {
+                console.log(`  API ${idx+1} (${item.apiName}): now=${item.data.players.now}, max=${item.data.players.max}, online=${item.data.online}, ping=${item.ping}ms`);
+            });
+
+            // 玩家数量取最大值
+            let maxNow = base.players.now;
+            let maxMax = base.players.max;
+            for (const res of results) {
+                if (res.players.now > maxNow) maxNow = res.players.now;
+                if (res.players.max > maxMax) maxMax = res.players.max;
+            }
+            base.players.now = maxNow;
+            base.players.max = maxMax;
+
+            // 其他字段补充
+            for (const res of results) {
+                if (res === base) continue;
+                if ((!base.version.name || base.version.name === '未知版本') && res.version.name && res.version.name !== '未知版本')
+                    base.version.name = res.version.name;
+                if ((base.protocol == null || isNaN(base.protocol)) && res.protocol != null && !isNaN(res.protocol))
+                    base.protocol = res.protocol;
+                if (!base.favicon && res.favicon) base.favicon = res.favicon;
+            }
+
+            // 定义国内API和欧洲API列表（与上面的API对应）
+            const domesticApiNames = [
+                'mcapi.us', 'mcsrvstat.us', 'mcstatus.io', 'mcapi.ca'
+            ];
+            const europeApiNames = ['eu.mcapi.io', 'minetools.eu'];
+
+            // 计算国内延迟（仅国内API）
+            const domesticPings = resultsWithPing
+                .filter(item => domesticApiNames.includes(item.apiName) && item.ping !== null)
+                .map(item => item.ping);
+            
+            let chinaMin = null, chinaMax = null;
+            if (domesticPings.length > 0) {
+                chinaMin = Math.min(...domesticPings);
+                chinaMax = Math.max(...domesticPings);
+                console.log('国内ping值:', domesticPings, '最低:', chinaMin, '最高:', chinaMax);
+            } else {
+                console.log('没有可用的国内ping值');
+            }
+
+            // 计算欧洲节点延迟：按优先级取第一个成功的
+            let europePing = null;
+            const europeItems = resultsWithPing
+                .filter(item => europeApiNames.includes(item.apiName) && item.ping !== null);
+            europeItems.sort((a, b) => {
+                const order = { 'eu.mcapi.io': 1, 'minetools.eu': 2 };
+                return (order[a.apiName] || 999) - (order[b.apiName] || 999);
+            });
+            if (europeItems.length > 0) {
+                europePing = europeItems[0].ping;
+                console.log('欧洲节点延迟 (取自', europeItems[0].apiName, '):', europePing);
+            } else {
+                console.log('没有可用的欧洲节点延迟');
+            }
+
+            return { data: base, chinaMin, chinaMax, europePing };
+        }
+
+        // 查询主函数（优化：自动刷新时不禁用按钮，避免闪烁）
+        async function queryServerStatus(isAutoRefresh = false) {
+            if (isRequesting || isRendering) return;
+            
+            const full = ipInput.value;
+            if (!full.trim()) {
+                if (!isAutoRefresh) showError('请输入有效的Minecraft服务器地址或IP');
+                // 自动刷新时，输入为空直接返回，不停止定时器
+                return;
+            }
+            const res = splitAddressAndPort(full);
+            if (!res.valid) {
+                if (!isAutoRefresh) showError(res.error);
+                return;
+            }
+            showAddressTextEl.textContent = res.fullAddress;
+
+            if (!isAutoRefresh) { 
+                hideError(); 
+                hideResult(); 
+                showLoading(); 
+                disableButton(); // 手动查询禁用按钮
+            }
+            // 自动刷新时不禁用按钮，保持可点击
+            isRequesting = true;
+
+            const resultsWithPing = [];
+
+            for (const api of apis) {
+                const start = Date.now();
+                try {
+                    const url = api.buildUrl(res.address, res.port);
+                    const response = await fetch(url, { method: 'GET', mode: 'cors' });
+                    const ping = Date.now() - start;
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const rawData = await response.json();
+                    const parsed = api.parseResponse(rawData);
+                    resultsWithPing.push({ apiName: api.name, ping, data: parsed });
+                } catch (e) {
+                    console.warn(`API ${api.name} 失败:`, e);
+                }
+            }
+
+            if (resultsWithPing.length > 0) {
+                const merged = mergeApiResults(resultsWithPing);
+                
+                if (isAutoRefresh) resultBox.classList.add('visible');
+                isRendering = true;
+                displayResult(merged.data, merged.chinaMin, merged.chinaMax, merged.europePing);
+                isRendering = false;
+                if (!isAutoRefresh) {
+                    addToHistory(res.fullAddress);
+                    showResult();
+                }
+            } else {
+                console.error('所有API查询失败');
+                if (!isAutoRefresh) showError('无法获取服务器状态，请检查网络或稍后重试');
+            }
+
+            if (!isAutoRefresh) {
+                hideLoading();
+                enableButton();
+            }
+            isRequesting = false;
+        }
+
+        function displayResult(data, chinaMin, chinaMax, europePing) {
+            avatarContainer.style.display = data.online && data.favicon ? 'block' : 'none';
+            if (data.online && data.favicon) avatarEl.src = data.favicon;
+
+            if (data.online) {
+                statusEl.className = 'info-value status-online';
+                statusEl.textContent = '在线';
+                const nowPlayers = formatPlayerCount(data.players?.now);
+                const maxPlayers = formatPlayerCount(data.players?.max);
+                playersEl.textContent = `${nowPlayers}/${maxPlayers}`;
+                const versionName = cleanMinecraftText(data.version?.name || '');
+                versionEl.textContent = versionName || '未知版本';
+                const protocol = data.protocol;
+                protocolEl.textContent = (protocol != null && !isNaN(protocol)) ? protocol : '未知';
+                platformEl.textContent = 'Java';
+
+                // 国内延迟
+                if (chinaMin !== null && chinaMax !== null) {
+                    chinaPingEl.textContent = `${chinaMin} ms / ${chinaMax} ms`;
+                } else {
+                    chinaPingEl.textContent = '无法获取';
+                }
+
+                // 欧洲节点延迟
+                europePingEl.textContent = europePing !== null ? `${europePing} ms` : '无法获取';
+            } else {
+                statusEl.className = 'info-value status-offline';
+                statusEl.textContent = '离线';
+                playersEl.textContent = '0/0';
+                versionEl.textContent = '未知版本';
+                protocolEl.textContent = '未知';
+                platformEl.textContent = '未知';
+                chinaPingEl.textContent = '无法获取';
+                europePingEl.textContent = '无法获取';
+            }
+        }
+
+        // 自动刷新控制（5秒一次，页面加载后启动，永不停止）
+        function startAutoRefresh() {
+            if (refreshInterval) clearInterval(refreshInterval); // 确保只有一个定时器
+            refreshInterval = setInterval(() => {
+                // 只要有IP且没有进行中的请求，就自动查询
+                if (ipInput.value.trim() && !isRequesting && !isRendering) {
+                    queryServerStatus(true);
+                }
+                // 没有IP或正在请求，跳过本次刷新
+            }, 5000); // 5秒
+            console.log('自动刷新已启动，间隔5秒');
+        }
+
+        function stopAutoRefresh() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                refreshInterval = null;
+                console.log('自动刷新已停止');
+            }
+        }
+
+        // 显示/隐藏工具函数
+        function showLoading() { loading.classList.add('visible'); }
+        function hideLoading() { loading.classList.remove('visible'); }
+        function showError(message) { errorBox.textContent = message; errorBox.classList.add('visible'); }
+        function hideError() { errorBox.classList.remove('visible'); }
+        function showResult() { resultBox.classList.add('visible'); }
+        function hideResult() { resultBox.classList.remove('visible'); }
+        function disableButton() { checkBtn.disabled = true; }
+        function enableButton() { checkBtn.disabled = false; }
+
+        // 事件绑定
+        clearInputBtn.addEventListener('click', () => {
+            ipInput.value = '';
+            hideResult();
+            hideError();
+            // 不停止自动刷新，定时器下次检查到空值会跳过查询
+        });
+        clearHistoryBtn.addEventListener('click', clearHistory);
+        checkBtn.addEventListener('click', () => {
+            queryServerStatus(false); // 手动查询
+            // 手动点击后，自动刷新定时器依然存在，无需重启，但为了确保定时器运行，可以调用startAutoRefresh重置（可选）
+            // 这里不重置，保留原定时器
+        });
+
+        // 页面加载时启动自动刷新（定时器始终运行）
+        window.addEventListener('load', () => {
+            renderHistory();
+            startAutoRefresh(); // 启动5秒定时器
+        });
+    </script>
+</body>
+</html>
